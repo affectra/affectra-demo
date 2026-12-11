@@ -104,6 +104,12 @@ PE firmware from its release tags: the wake word and voice activity detection mo
 it runs on the device, with their digests and the datasets they were trained on. See
 [`voice-pe/README.md`](voice-pe/README.md).
 
+## pib pilot
+
+[`pib/`](pib/) writes an SBOM for each container image of a release of the
+open-source robot pib, from the images its CI publishes, and uploads them into one
+release in Affectra. See [`pib/README.md`](pib/README.md).
+
 ## Build locally
 
 Needs Docker or Podman; the first build takes a few minutes.

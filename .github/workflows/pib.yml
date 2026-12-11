@@ -1,0 +1,86 @@
+name: pib
+
+# Pilot: SBOMs for the software of the open-source robot pib (https://pib.rocks),
+# read from the images its CI publishes on ghcr.io, so Affectra can track its
+# vulnerabilities without a change in pib's repositories. See pib/README.md.
+
+on:
+  # By hand, for one release. Running a release again adds its SBOMs again:
+  # trivy's files differ from run to run.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: pib release tag, e.g. v0.7.19 (empty for the latest release)
+        required: false
+  pull_request:
+    paths:
+      - pib/**
+      - .github/workflows/pib.yml
+
+permissions:
+  contents: read
+
+env:
+  TRIVY_VERSION: 0.76.1
+  TRIVY_SHA256: c7cbe3137fb8a48a17574bede3dd6beb16742d1e9772929940fc90082c39d9c0
+
+jobs:
+  sbom:
+    name: SBOMs
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pick the release tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [ -z "$TAG" ]; then
+            TAG=$(gh api repos/pib-rocks/pib-backend/releases/latest --jq .tag_name)
+          fi
+          case "$TAG" in *[!A-Za-z0-9._-]*|"") echo "bad tag: $TAG"; exit 1;; esac
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "pib $TAG" >> "$GITHUB_STEP_SUMMARY"
+      - name: Install trivy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          file="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          gh release download "v$TRIVY_VERSION" --repo aquasecurity/trivy --pattern "$file"
+          echo "$TRIVY_SHA256  $file" | sha256sum --check
+          sudo tar -xzf "$file" -C /usr/local/bin trivy
+      - name: Write the SBOMs
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: pib/sbom.sh "$TAG"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pib
+          path: dist/
+          if-no-files-found: error
+
+  # Runs only when the repository variables are set and Affectra trusts this
+  # repository for pib.yml (Trusted publishers); see pib/README.md.
+  upload:
+    name: Upload to Affectra
+    needs: sbom
+    if: github.event_name != 'pull_request' && vars.AFFECTRA_URL != '' && vars.PIB_ORG != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write   # lets the job prove to Affectra which repository it runs in
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: pib
+          path: dist
+      - uses: affectra/upload-sbom@353a4df52efc8f63e5e43fd1e31d2641838d7d38 # v2.4.0
+        with:
+          url: ${{ vars.AFFECTRA_URL }}
+          organization: ${{ vars.PIB_ORG }}
+          product: pib
+          version: ${{ needs.sbom.outputs.tag }}
+          sbom: dist/pib/*.cdx.json
