@@ -110,7 +110,7 @@ jobs:
         with:
           name: airgradient-${{ matrix.variant }}
           path: dist
-      - uses: affectra/upload-sbom@353a4df52efc8f63e5e43fd1e31d2641838d7d38 # v2.4.0
+      - uses: affectra/upload-sbom@40b36514d359dd8395a41f2f5c1b724f78a5aa3a # v2.5.0
         with:
           url: ${{ vars.AFFECTRA_URL }}
           organization: ${{ vars.AIRGRADIENT_ORG }}
